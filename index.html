@@ -1,0 +1,1522 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Acuarela Mágica - Pizarra de Aire Ultra Interactiva</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #f0f4f8; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; user-select: none; }
+        canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        #videoElement { display: none; }
+        
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 35px rgba(31, 41, 55, 0.08);
+        }
+
+        .screen-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 50;
+            background: radial-gradient(circle, rgba(255,255,255,1) 0%, rgba(240,244,248,1) 100%);
+        }
+
+        .bounce { animation: bounce 2s infinite; }
+        @keyframes bounce {
+            0%, 100% { transform: translateY(-5%); }
+            50% { transform: translateY(0); }
+        }
+
+        .float-slow { animation: float 3s ease-in-out infinite; }
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-5px); }
+        }
+
+        .shimmer {
+            background: linear-gradient(90deg, #3b82f6, #8b5cf6, #ec4899, #3b82f6);
+            background-size: 200% auto;
+            animation: shine 4s linear infinite;
+        }
+        @keyframes shine {
+            to { background-position: 200% center; }
+        }
+
+        /* Animación interactiva de resplandor para tu firma */
+        .signature-text {
+            transition: all 0.4s ease;
+        }
+        .signature-container:hover .signature-text {
+            color: #111827;
+            animation: resplandor-firma 1s ease-in-out infinite alternate;
+        }
+        @keyframes resplandor-firma {
+            0% { text-shadow: 0 0 4px rgba(59, 130, 246, 0.4); }
+            100% { text-shadow: 0 0 12px rgba(59, 130, 246, 0.9), 0 0 22px rgba(139, 92, 246, 0.7), 0 0 35px rgba(255, 255, 255, 0.9); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Stream de video oculto -->
+    <video id="videoElement" autoplay playsinline muted></video>
+
+    <!-- Capa de dibujo físico de acuarela -->
+    <canvas id="drawingCanvas"></canvas>
+    
+    <!-- Capa interactiva de UI, partículas, stencils y ondas -->
+    <canvas id="uiCanvas"></canvas>
+
+    <!-- PANEL DE CONTROL SUPERIOR -->
+    <div class="absolute top-2 sm:top-4 left-1/2 transform -translate-x-1/2 z-10 pointer-events-none flex flex-col items-center gap-2 w-[96%] sm:w-11/12 max-w-xl">
+        <div class="glass-panel px-3 sm:px-6 py-2 sm:py-3 flex justify-center sm:justify-between items-center w-full gap-4">
+            <!-- Indicador del Pincel -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <span class="text-gray-500 font-bold uppercase tracking-wider text-[10px] sm:text-xs">Pincel:</span>
+                <div id="currentBrushColor" class="w-8 h-8 sm:w-10 sm:h-10 rounded-full border-2 sm:border-4 border-white shadow-md transition-all duration-300 transform scale-100" style="background-color: transparent;"></div>
+            </div>
+
+            <!-- Control interactivo de grosor del trazo -->
+            <div class="flex items-center gap-1 sm:gap-2 px-2 sm:px-3 py-1 bg-gray-50 rounded-xl border border-gray-100 pointer-events-auto">
+                <span class="text-gray-500 font-bold uppercase tracking-wider text-[9px] sm:text-[10px]">Grosor:</span>
+                <input type="range" id="brushSizeSlider" min="3" max="22" value="8" class="h-1 sm:h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600 w-20 sm:w-32">
+                <span id="brushSizeVal" class="text-[10px] sm:text-xs font-bold text-gray-600 min-w-[14px] sm:min-w-[16px] text-center">8</span>
+            </div>
+
+            <!-- Ecuación de mezcla -->
+            <div id="mixEquation" class="text-xs sm:text-base font-extrabold text-gray-700 text-center flex-1 min-w-[100px] truncate">
+                ¡Toma un color!
+            </div>
+        </div>
+        
+        <!-- Tracking Indicator -->
+        <div class="glass-panel px-3 sm:px-4 py-1 sm:py-1.5 flex items-center gap-2 text-[10px] sm:text-xs text-gray-500">
+            <div id="trackingIndicator" class="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-red-500 animate-pulse"></div>
+            <span id="trackingText">Buscando puntero azul...</span>
+        </div>
+    </div>
+
+    <!-- TARJETA DE MISIÓN ACTIVA (Izquierda) -->
+    <div id="missionCard" class="absolute top-[100px] sm:top-4 left-2 sm:left-4 z-10 w-[240px] sm:w-80 glass-panel p-3 sm:p-5 flex flex-col gap-2 sm:gap-3 border-2 border-amber-300 hidden transition-all duration-500 origin-top-left">
+        <div class="flex items-center justify-between">
+            <span class="text-[9px] sm:text-[10px] font-black text-amber-600 uppercase tracking-widest bg-amber-100 px-2 py-0.5 rounded">Misión Activa</span>
+            <span id="missionProgress" class="text-[10px] sm:text-xs font-bold text-gray-500">1 de 6</span>
+        </div>
+        <div>
+            <h2 id="missionTitle" class="text-lg sm:text-2xl font-black text-gray-800 leading-tight">Pintar la Hoja</h2>
+            <p id="missionDesc" class="text-[10px] sm:text-xs text-gray-500 mt-1">Mezcla los botes para conseguir el color y limpia los brillos mágicos.</p>
+        </div>
+        
+        <!-- Progreso del dibujo actual -->
+        <div class="w-full">
+            <div class="flex justify-between text-[9px] sm:text-[10px] font-bold text-gray-400 mb-1">
+                <span>PURIFICADO</span>
+                <span id="purityPercentage">0%</span>
+            </div>
+            <div class="w-full bg-gray-200 h-1.5 sm:h-2.5 rounded-full overflow-hidden">
+                <div id="purityBar" class="bg-gradient-to-r from-amber-400 to-yellow-500 h-full w-0 transition-all duration-300"></div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3 bg-white bg-opacity-70 p-2 sm:p-2.5 rounded-lg sm:rounded-xl border border-gray-100">
+            <div id="targetColorPreview" class="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl shadow-inner animate-pulse" style="background-color: #22C55E;"></div>
+            <div>
+                <p class="text-[8px] sm:text-[9px] text-gray-400 font-bold uppercase tracking-wider">Objetivo:</p>
+                <p id="targetColorName" class="text-xs sm:text-sm font-extrabold text-gray-700">Verde Mágico</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- MONITOR DE IA EN TIEMPO REAL (Derecha) -->
+    <div id="pipContainer" class="absolute top-[100px] sm:top-4 right-2 sm:right-4 z-10 glass-panel p-1 sm:p-2 flex flex-col gap-1 hidden pointer-events-auto origin-top-right">
+        <span class="text-[8px] sm:text-[9px] font-bold text-gray-400 uppercase tracking-widest text-center">Filtro IA</span>
+        <div class="relative w-24 h-16 sm:w-36 sm:h-28 bg-black rounded-lg overflow-hidden border border-gray-200">
+            <canvas id="pipCanvas" class="w-full h-full object-cover"></canvas>
+            <div class="absolute bottom-1 left-1 bg-black bg-opacity-60 text-[7px] sm:text-[8px] text-white px-1 py-0.5 rounded font-mono">
+                azul_bin
+            </div>
+        </div>
+    </div>
+
+    <!-- BANNER DE LOGRO DE MISIÓN -->
+    <div id="successBanner" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-20 glass-panel p-6 sm:p-8 flex flex-col items-center justify-center text-center w-11/12 max-w-sm border-2 border-green-300 shadow-2xl scale-95 opacity-0 pointer-events-none transition-all duration-300">
+        <div class="w-12 h-12 sm:w-16 sm:h-16 bg-green-100 rounded-full flex items-center justify-center mb-3 sm:mb-4">
+            <svg class="w-8 h-8 sm:w-10 sm:h-10 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>
+        </div>
+        <h3 class="text-xl sm:text-2xl font-black text-gray-800 mb-1">¡Mezcla Correcta!</h3>
+        <p id="successMessage" class="text-xs sm:text-sm text-gray-500 mb-4 sm:mb-6">¡Has completado con éxito la pintura!</p>
+        <button id="nextMissionBtn" class="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white font-bold px-5 py-2 sm:px-6 sm:py-3 rounded-full text-sm sm:text-base shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer pointer-events-auto">
+            Siguiente Desafío ✨
+        </button>
+    </div>
+
+    <!-- Pantalla de Bienvenida / Selección de Modo -->
+    <div id="startScreen" class="screen-overlay flex flex-col items-center justify-center px-4">
+        <div class="max-w-xl text-center flex flex-col items-center">
+            <h1 class="text-4xl sm:text-6xl font-black text-transparent bg-clip-text shimmer mb-2 leading-none pb-2">
+                Acuarela Mágica
+            </h1>
+            <p class="text-sm sm:text-lg font-bold text-gray-500 tracking-wide mb-6 sm:mb-8 uppercase">Laboratorio de Arte Espacial</p>
+            
+            <div class="bg-white bg-opacity-70 border border-gray-200 rounded-2xl p-4 sm:p-6 text-left max-w-md shadow-sm mb-6 sm:mb-8 space-y-3 sm:space-y-4 text-xs sm:text-sm text-gray-600 leading-relaxed">
+                <p>🎨 <b>Acuarela viva y sangrado:</b> Ajusta el grosor en el panel superior para trazos finos o pinceladas amplias.</p>
+                <p>💫 <b>Luciérnagas interactivas:</b> Los brillos mágicos flotan. ¡Atraelos con el color correcto o huirán!</p>
+                <p>🧹 <b>Limpiar:</b> Posa tu puntero sobre el icono de la Escoba en la paleta para borrar el lienzo.</p>
+                <p>▶️ <b>Avanzar:</b> Flota tu puntero sobre los botones para presionarlos sin usar las manos.</p>
+            </div>
+
+            <!-- Alerta de estado / Errores de Cámara -->
+            <div id="cameraStatusAlert" class="hidden max-w-md bg-amber-50 border-l-4 border-amber-400 p-3 sm:p-4 mb-6 rounded-xl text-left">
+                <p class="text-[10px] sm:text-xs text-amber-700 font-semibold" id="cameraErrorText">
+                    Cámara no detectada. ¡No te preocupes! Haz clic en "Usar Mouse / Táctil" para jugar.
+                </p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3 sm:gap-4 w-full justify-center">
+                <button id="startBtn" class="bounce bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white px-6 sm:px-8 py-3 sm:py-4 rounded-full text-sm sm:text-xl font-bold shadow-xl hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-2">
+                    <span>🎥 Iniciar con Cámara</span>
+                </button>
+                <button id="startMouseBtn" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-6 sm:px-8 py-3 sm:py-4 rounded-full text-sm sm:text-xl font-bold shadow-md hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-2">
+                    <span>🖱 Usar Mouse / Táctil</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pantalla de Victoria Final -->
+    <div id="victoryScreen" class="screen-overlay hidden flex-col items-center justify-center">
+        <div class="w-24 h-24 sm:w-32 sm:h-32 bg-amber-100 rounded-full flex items-center justify-center mb-6 shadow-inner">
+            <span class="text-5xl sm:text-6xl animate-bounce">🏆</span>
+        </div>
+        <h1 class="text-4xl sm:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-yellow-500 via-amber-500 to-red-500 mb-4 text-center">
+            ¡Maestro del Arte!
+        </h1>
+        <p class="max-w-xs sm:max-w-md text-center text-sm sm:text-lg text-gray-500 mb-8 px-4 sm:px-6 leading-relaxed">
+            Has completado la academia cromática, desbloqueado toda tu paleta de colores y purificado todas las figuras.
+        </p>
+        <button id="restartBtn" class="bg-gradient-to-r from-blue-500 to-purple-600 text-white px-6 sm:px-8 py-3 sm:py-4 rounded-full text-base sm:text-lg font-bold shadow-xl hover:scale-105 active:scale-95 transition-all">
+            Volver a Jugar 🌟
+        </button>
+    </div>
+
+    <!-- Firma del Creador -->
+    <div class="fixed bottom-4 right-4 md:bottom-6 md:right-8 opacity-60 hover:opacity-100 transition-opacity duration-500 z-[100] print:hidden pointer-events-auto select-none signature-container cursor-default">
+        <div class="flex flex-col items-end">
+            <span class="text-[0.65rem] text-gray-500 uppercase tracking-widest font-sans mb-[-4px]">Creada por</span>
+            <span class="text-2xl text-gray-800 drop-shadow-md signature-text relative" style="font-family: 'Brush Script MT', 'Lucida Handwriting', 'Great Vibes', cursive;">Nasslo Muñoz</span>
+            <span class="text-[0.6rem] text-gray-500 font-sans tracking-widest uppercase mt-1">Ingeniero Informático</span>
+        </div>
+    </div>
+
+<script>
+    // Inicialización de Canvas principales
+    const video = document.getElementById('videoElement');
+    const drawCanvas = document.getElementById('drawingCanvas');
+    const drawCtx = drawCanvas.getContext('2d');
+    const uiCanvas = document.getElementById('uiCanvas');
+    const uiCtx = uiCanvas.getContext('2d');
+    
+    // Canvas PIP (Picture-In-Picture)
+    const pipCanvas = document.getElementById('pipCanvas');
+    const pipCtx = pipCanvas.getContext('2d');
+
+    // Canvas auxiliar para procesamiento de video
+    const processCanvas = document.createElement('canvas');
+    const processCtx = processCanvas.getContext('2d', { willReadFrequently: true });
+    const processWidth = 160; 
+    const processHeight = 120;
+    processCanvas.width = processWidth;
+    processCanvas.height = processHeight;
+
+    let width, height;
+    let isRunning = false;
+    let useCamera = true;
+    let gameLoopActive = false;
+
+    // Audio Synthesizer (Web Audio API)
+    let audioCtx = null;
+    let activeBrushOsc = null;
+    let activeBrushGain = null;
+
+    // Estado del Puntero y Grosor del Pincel
+    let pointer = { x: 0, y: 0, detected: false, prevX: 0, prevY: 0, speed: 0 };
+    const smoothing = 0.4; 
+    let baseBrushSize = 8; 
+
+    // Variables de progreso para interacciones sin clicks
+    let hoverPotIndex = -1;
+    let hoverProgress = 0; 
+    let nextHoverProgress = 0; // Progreso para botón "Siguiente"
+    const HOVER_THRESHOLD = 24; 
+
+    // Partículas físicas de pintura
+    let paintParticles = [];
+    let sparkles = [];       
+    let missionSparkles = []; 
+    let ripples = [];        
+    let backgroundBubbles = []; 
+    let activeConfetti = []; // CORRECCIÓN: Declarado globalmente aquí para evitar ReferenceError en el primer fotograma
+
+    // Estado de Desbloqueo de Colores Secundarios
+    let unlockedSecondaryColors = [];
+
+    // Definición de Colores Expandida
+    const PALETTE_COLORS = {
+        'Rojo': { hex: '#EF4444', frequency: 261.63 },     
+        'Naranja': { hex: '#F97316', frequency: 293.66 },  
+        'Amarillo': { hex: '#FACC15', frequency: 329.63 }, 
+        'Verde': { hex: '#22C55E', frequency: 349.23 },    
+        'Azul': { hex: '#3B82F6', frequency: 392.00 },     
+        'Morado': { hex: '#A855F7', frequency: 440.00 }    
+    };
+
+    const MIXES = {
+        'Amarillo,Rojo': { name: 'Naranja', hex: '#F97316' },
+        'Azul,Rojo': { name: 'Morado', hex: '#A855F7' },
+        'Amarillo,Azul': { name: 'Verde', hex: '#22C55E' },
+        'Amarillo,Naranja': { name: 'Ámbar', hex: '#FFBF00' },
+        'Naranja,Rojo': { name: 'Bermellón', hex: '#E34234' },
+        'Morado,Rojo': { name: 'Magenta', hex: '#FF00FF' },
+        'Azul,Morado': { name: 'Índigo', hex: '#4B0082' },
+        'Azul,Verde': { name: 'Turquesa', hex: '#40E0D0' },
+        'Amarillo,Verde': { name: 'Lima', hex: '#C0FF00' },
+        'Amarillo,Azul,Rojo': { name: 'Marrón', hex: '#78350F' }
+    };
+
+    // Misiones Dinámicas
+    const MISSIONS = [
+        {
+            name: 'Verde',
+            hex: '#22C55E',
+            ingredients: ['Amarillo', 'Azul'],
+            title: 'Pintar la Hoja',
+            prompt: 'Mezcla Amarillo y Azul para descubrir el Verde y atraer los brillos.',
+            type: 'leaf'
+        },
+        {
+            name: 'Naranja',
+            hex: '#F97316',
+            ingredients: ['Amarillo', 'Rojo'],
+            title: 'Pintar la Naranja',
+            prompt: 'Mezcla Amarillo y Rojo para descubrir el Naranja y limpiar la fruta.',
+            type: 'orange'
+        },
+        {
+            name: 'Morado',
+            hex: '#A855F7',
+            ingredients: ['Azul', 'Rojo'],
+            title: 'Pintar las Uvas',
+            prompt: 'Combina Azul y Rojo para revelar el Morado mágico.',
+            type: 'grapes'
+        },
+        {
+            name: 'Turquesa',
+            hex: '#40E0D0',
+            ingredients: ['Azul', 'Verde'],
+            title: 'Pintar el Pez',
+            prompt: 'Mezcla tu nuevo Verde con Azul primario para dar vida al Pez.',
+            type: 'fish'
+        },
+        {
+            name: 'Magenta',
+            hex: '#FF00FF',
+            ingredients: ['Morado', 'Rojo'],
+            title: 'Pintar la Flor',
+            prompt: 'Mezcla Rojo primario y tu nuevo Morado para los pétalos.',
+            type: 'flower'
+        },
+        {
+            name: 'Marrón',
+            hex: '#78350F',
+            ingredients: ['Amarillo', 'Azul', 'Rojo'],
+            title: 'Pintar el Osito',
+            prompt: 'Mezcla los tres colores básicos para guiar los brillos del Osito.',
+            type: 'bear'
+        }
+    ];
+
+    let currentMissionIndex = 0;
+    let missionActive = false;
+    let palettePots = [];
+    let brushComponents = []; 
+    let currentPaintColor = null; 
+
+    // Componentes del DOM
+    const colorDisplay = document.getElementById('currentBrushColor');
+    const equationDisplay = document.getElementById('mixEquation');
+    const startScreen = document.getElementById('startScreen');
+    const startBtn = document.getElementById('startBtn');
+    const startMouseBtn = document.getElementById('startMouseBtn');
+    const cameraStatusAlert = document.getElementById('cameraStatusAlert');
+    const cameraErrorText = document.getElementById('cameraErrorText');
+    const victoryScreen = document.getElementById('victoryScreen');
+    const restartBtn = document.getElementById('restartBtn');
+    const trackingIndicator = document.getElementById('trackingIndicator');
+    const trackingText = document.getElementById('trackingText');
+    const pipContainer = document.getElementById('pipContainer');
+    const brushSizeSlider = document.getElementById('brushSizeSlider');
+    const brushSizeVal = document.getElementById('brushSizeVal');
+
+    // DOM Misiones
+    const missionCard = document.getElementById('missionCard');
+    const missionProgress = document.getElementById('missionProgress');
+    const missionTitle = document.getElementById('missionTitle');
+    const missionDesc = document.getElementById('missionDesc');
+    const targetColorPreview = document.getElementById('targetColorPreview');
+    const targetColorName = document.getElementById('targetColorName');
+    const purityPercentage = document.getElementById('purityPercentage');
+    const purityBar = document.getElementById('purityBar');
+    
+    const successBanner = document.getElementById('successBanner');
+    const successMessage = document.getElementById('successMessage');
+    const nextMissionBtn = document.getElementById('nextMissionBtn');
+
+    // Inicializar tamaños del espacio de dibujo
+    function resize() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        drawCanvas.width = width;
+        drawCanvas.height = height;
+        uiCanvas.width = width;
+        uiCanvas.height = height;
+        
+        drawCtx.fillStyle = '#ffffff';
+        drawCtx.fillRect(0, 0, width, height);
+        setupPalette();
+        if (missionActive) {
+            setupMissionSparkles();
+        }
+    }
+
+    // Configurar botes de pintura con estados de bloqueo, escoba y agua
+    function setupPalette() {
+        const potRadius = Math.max(16, Math.min(width * 0.05, 38)); 
+        const yPos = height - (height < 650 ? 65 : 90); 
+        const spacing = width / 9; // 8 elementos + márgenes
+        
+        palettePots = [
+            { name: 'Rojo', color: PALETTE_COLORS['Rojo'].hex, x: spacing * 1, y: yPos, radius: potRadius, scaleX: 1, scaleY: 1, locked: false },
+            { name: 'Naranja', color: PALETTE_COLORS['Naranja'].hex, x: spacing * 2, y: yPos, radius: potRadius, scaleX: 1, scaleY: 1, locked: true },
+            { name: 'Amarillo', color: PALETTE_COLORS['Amarillo'].hex, x: spacing * 3, y: yPos, radius: potRadius, scaleX: 1, scaleY: 1, locked: false },
+            { name: 'Verde', color: PALETTE_COLORS['Verde'].hex, x: spacing * 4, y: yPos, radius: potRadius, scaleX: 1, scaleY: 1, locked: true },
+            { name: 'Azul', color: PALETTE_COLORS['Azul'].hex, x: spacing * 5, y: yPos, radius: potRadius, scaleX: 1, scaleY: 1, locked: false },
+            { name: 'Morado', color: PALETTE_COLORS['Morado'].hex, x: spacing * 6, y: yPos, radius: potRadius, scaleX: 1, scaleY: 1, locked: true },
+            { name: 'Agua', color: '#bae6fd', x: spacing * 7, y: yPos, radius: potRadius * 1.3, isClean: true, scaleX: 1, scaleY: 1, locked: false },
+            { name: 'Limpiar', color: '#fca5a5', x: spacing * 8, y: yPos, radius: potRadius, isBroom: true, scaleX: 1, scaleY: 1, locked: false }
+        ];
+
+        // Restablecer el estado de desbloqueo
+        unlockedSecondaryColors.forEach(colorName => {
+            const pot = palettePots.find(p => p.name === colorName);
+            if (pot) pot.locked = false;
+        });
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    brushSizeSlider.addEventListener('input', (e) => {
+        baseBrushSize = parseInt(e.target.value);
+        brushSizeVal.innerText = baseBrushSize;
+    });
+
+    function initAudio() {
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+    }
+
+    function playBubbleSound(frequency = 250) {
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(frequency, now);
+        osc.frequency.exponentialRampToValueAtTime(frequency * 3.5, now + 0.12);
+        
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.linearRampToValueAtTime(0, now + 0.12);
+        
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + 0.12);
+    }
+
+    function startBrushSound() {
+        if (!audioCtx || activeBrushOsc) return;
+        const now = audioCtx.currentTime;
+        activeBrushOsc = audioCtx.createOscillator();
+        activeBrushGain = audioCtx.createGain();
+        
+        activeBrushOsc.type = 'sine';
+        activeBrushOsc.frequency.setValueAtTime(150, now);
+        activeBrushGain.gain.setValueAtTime(0, now);
+        
+        activeBrushOsc.connect(activeBrushGain);
+        activeBrushGain.connect(audioCtx.destination);
+        activeBrushOsc.start();
+    }
+
+    function updateBrushSound(speed) {
+        if (!activeBrushOsc || !activeBrushGain) return;
+        const now = audioCtx.currentTime;
+        
+        let baseFreq = 180;
+        if (brushComponents.length === 1 && PALETTE_COLORS[brushComponents[0]]) {
+            baseFreq = PALETTE_COLORS[brushComponents[0]].frequency;
+        } else if (brushComponents.length > 1) {
+            baseFreq = 300; 
+        }
+
+        const targetFreq = baseFreq + Math.min(speed * 3, 200);
+        const targetVol = Math.min(speed * 0.012, 0.06);
+        
+        activeBrushOsc.frequency.setTargetAtTime(targetFreq, now, 0.08);
+        activeBrushGain.gain.setTargetAtTime(targetVol, now, 0.08);
+    }
+
+    function stopBrushSound() {
+        if (activeBrushOsc) {
+            try { activeBrushOsc.stop(); } catch(e){}
+            activeBrushOsc = null;
+            activeBrushGain = null;
+        }
+    }
+
+    function playSparkleSound(frequency) {
+        if (!audioCtx) return;
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+        
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(frequency, now);
+        osc.frequency.exponentialRampToValueAtTime(frequency * 2, now + 0.5);
+
+        filter.type = 'peaking';
+        filter.frequency.value = frequency * 1.5;
+        filter.Q.value = 5;
+        
+        gain.gain.setValueAtTime(0.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+        
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(audioCtx.destination);
+        
+        osc.start(now);
+        osc.stop(now + 0.6);
+    }
+
+    // Función Central para Limpiar el Lienzo
+    function clearCanvasFunction() {
+        drawCtx.fillStyle = '#ffffff';
+        drawCtx.fillRect(0, 0, width, height);
+        paintParticles = [];
+        ripples = [];
+        playBubbleSound(100);
+        spawnExplosion(width/2, height/2, '#ffffff');
+    }
+
+    // Iniciar con cámara
+    startBtn.addEventListener('click', async () => {
+        initAudio();
+        try {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                throw new Error("La cámara requiere un entorno seguro HTTPS.");
+            }
+            const stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { facingMode: "user", width: 320, height: 240 }
+            });
+            video.srcObject = stream;
+            video.play().catch(e => console.warn(e));
+            
+            startScreen.classList.remove('flex');
+            startScreen.classList.add('hidden');
+            victoryScreen.classList.remove('flex');
+            victoryScreen.classList.add('hidden');
+            isRunning = true;
+            useCamera = true;
+            pipContainer.classList.remove('hidden');
+            
+            currentMissionIndex = 0;
+            loadMission(currentMissionIndex);
+            missionCard.classList.remove('hidden');
+
+            if (!gameLoopActive) {
+                gameLoopActive = true;
+                requestAnimationFrame(gameLoop);
+            }
+        } catch (err) {
+            console.error(err);
+            cameraErrorText.innerText = `Error de Cámara: ${err.message}. Entrando en modo Mouse/Táctil.`;
+            cameraStatusAlert.classList.remove('hidden');
+            setTimeout(() => startMouseBtn.click(), 3000);
+        }
+    });
+
+    // Iniciar modo Mouse / Táctil
+    startMouseBtn.addEventListener('click', async () => {
+        initAudio();
+        startScreen.classList.remove('flex');
+        startScreen.classList.add('hidden');
+        victoryScreen.classList.remove('flex');
+        victoryScreen.classList.add('hidden');
+        isRunning = true;
+        useCamera = false;
+        pipContainer.classList.add('hidden');
+        
+        currentMissionIndex = 0;
+        loadMission(currentMissionIndex);
+        missionCard.classList.remove('hidden');
+
+        trackingIndicator.classList.replace('bg-red-500', 'bg-green-500');
+        trackingText.innerText = "Modo Interactivo Activo";
+
+        if (!gameLoopActive) {
+            gameLoopActive = true;
+            requestAnimationFrame(gameLoop);
+        }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if (!isRunning || useCamera) return;
+        pointer.prevX = pointer.x;
+        pointer.prevY = pointer.y;
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+        pointer.detected = true;
+        pointer.speed = Math.hypot(pointer.x - pointer.prevX, pointer.y - pointer.prevY);
+        
+        if (pointer.speed > 10 && Math.random() < 0.25) {
+            spawnRipple(pointer.x, pointer.y);
+        }
+    });
+
+    window.addEventListener('touchmove', (e) => {
+        if (!isRunning || useCamera || e.touches.length === 0) return;
+        const touch = e.touches[0];
+        pointer.prevX = pointer.x;
+        pointer.prevY = pointer.y;
+        pointer.x = touch.clientX;
+        pointer.y = touch.clientY;
+        pointer.detected = true;
+        pointer.speed = Math.hypot(pointer.x - pointer.prevX, pointer.y - pointer.prevY);
+        
+        if (pointer.speed > 10 && Math.random() < 0.25) {
+            spawnRipple(pointer.x, pointer.y);
+        }
+    }, { passive: true });
+
+    function setupMissionSparkles() {
+        missionSparkles = [];
+        const centerX = width / 2;
+        const centerY = height / 2 - (height < 650 ? 20 : 40);
+        const minDimension = Math.min(width, height);
+        const radiusVal = Math.min(minDimension * 0.25, 110);
+
+        for (let i = 0; i < 9; i++) {
+            const angle = (i / 9) * Math.PI * 2;
+            const xOffset = Math.cos(angle) * (radiusVal * (0.3 + Math.random() * 0.6));
+            const yOffset = Math.sin(angle) * (radiusVal * (0.3 + Math.random() * 0.6));
+            
+            missionSparkles.push({
+                x: centerX + xOffset,
+                y: centerY + yOffset,
+                baseX: centerX + xOffset,
+                baseY: centerY + yOffset,
+                vx: 0,
+                vy: 0,
+                active: true,
+                pulse: Math.random() * Math.PI,
+                wanderOffset: Math.random() * 100,
+                note: 261.63 * Math.pow(1.06, [0, 2, 4, 5, 7, 9, 11, 12, 14][i])
+            });
+        }
+        updatePurityHUD();
+    }
+
+    function spawnRipple(x, y) {
+        ripples.push({
+            x: x,
+            y: y,
+            radius: 5,
+            maxRadius: 60 + Math.random() * 40,
+            alpha: 0.8,
+            speed: 1.5 + Math.random() * 2
+        });
+    }
+
+    function loadMission(index) {
+        if (index >= MISSIONS.length) {
+            endGameWithVictory();
+            return;
+        }
+
+        const mission = MISSIONS[index];
+        missionProgress.innerText = `${index + 1} de ${MISSIONS.length}`;
+        missionTitle.innerText = mission.title;
+        missionDesc.innerText = mission.prompt;
+        targetColorPreview.style.backgroundColor = mission.hex;
+        targetColorName.innerText = `${mission.name} Mágico`;
+        
+        missionActive = true;
+        setupMissionSparkles();
+
+        successBanner.style.opacity = '0';
+        successBanner.style.transform = 'translate(-50%, -50%) scale(0.9)';
+        successBanner.classList.add('pointer-events-none');
+    }
+
+    function endGameWithVictory() {
+        isRunning = false;
+        gameLoopActive = false;
+        missionActive = false;
+        missionCard.classList.add('hidden');
+        pipContainer.classList.add('hidden');
+        stopBrushSound();
+        
+        startScreen.classList.remove('flex');
+        startScreen.classList.add('hidden');
+        victoryScreen.classList.remove('hidden');
+        victoryScreen.classList.add('flex');
+    }
+
+    restartBtn.addEventListener('click', () => {
+        victoryScreen.classList.remove('flex');
+        victoryScreen.classList.add('hidden');
+        
+        drawCtx.fillStyle = '#ffffff';
+        drawCtx.fillRect(0, 0, width, height);
+        paintParticles = [];
+        ripples = [];
+        
+        brushComponents = [];
+        currentPaintColor = null;
+        updateHUD("¡Pincel Limpio!");
+
+        unlockedSecondaryColors = []; 
+        currentMissionIndex = 0;
+        setupPalette(); 
+
+        loadMission(currentMissionIndex);
+        missionCard.classList.remove('hidden');
+        if (useCamera) pipContainer.classList.remove('hidden');
+        
+        isRunning = true;
+
+        if (!gameLoopActive) {
+            gameLoopActive = true;
+            requestAnimationFrame(gameLoop);
+        }
+    });
+
+    function gameLoop() {
+        if (!isRunning) {
+            gameLoopActive = false;
+            return;
+        }
+
+        if (useCamera) {
+            detectBluePointer();
+        }
+        handleLogic();
+        updateAndDrawAcuarela();
+        updatePhysicsAndParticles();
+        renderUI();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    function detectBluePointer() {
+        // CORRECCIÓN CRÍTICA DE CONGELAMIENTO (ReadyState check)
+        if (video.readyState < video.HAVE_ENOUGH_DATA) {
+            pointer.detected = false;
+            pointer.speed = 0;
+            trackingIndicator.classList.replace('bg-green-500', 'bg-red-500');
+            trackingText.innerText = "Esperando señal de cámara...";
+            return; 
+        }
+
+        processCtx.save();
+        processCtx.scale(-1, 1);
+        processCtx.drawImage(video, -processWidth, 0, processWidth, processHeight);
+        processCtx.restore();
+
+        const imageData = processCtx.getImageData(0, 0, processWidth, processHeight);
+        const data = imageData.data;
+
+        const pipData = pipCtx.createImageData(processWidth, processHeight);
+        const pipPixels = pipData.data;
+
+        let sumX = 0, sumY = 0, count = 0;
+
+        for (let i = 0; i < data.length; i += 4) {
+            const r = data[i];
+            const g = data[i + 1];
+            const b = data[i + 2];
+
+            const isBlue = (b > 80 && b > r + 35 && b > g + 25);
+
+            if (isBlue) {
+                const pixelIndex = i / 4;
+                const x = pixelIndex % processWidth;
+                const y = Math.floor(pixelIndex / processWidth);
+                
+                sumX += x;
+                sumY += y;
+                count++;
+
+                pipPixels[i] = 236;
+                pipPixels[i+1] = 72;
+                pipPixels[i+2] = 153;
+                pipPixels[i+3] = 255;
+            } else {
+                const gray = Math.floor((r + g + b) / 5);
+                pipPixels[i] = gray;
+                pipPixels[i+1] = gray;
+                pipPixels[i+2] = gray + 15;
+                pipPixels[i+3] = 255;
+            }
+        }
+
+        pipCtx.putImageData(pipData, 0, 0);
+
+        if (count > 20) { 
+            const rawX = (sumX / count) * (width / processWidth);
+            const rawY = (sumY / count) * (height / processHeight);
+
+            if (!pointer.detected) {
+                pointer.x = rawX;
+                pointer.y = rawY;
+                pointer.prevX = rawX;
+                pointer.prevY = rawY;
+            } else {
+                pointer.prevX = pointer.x;
+                pointer.prevY = pointer.y;
+                pointer.x = pointer.x * smoothing + rawX * (1 - smoothing);
+                pointer.y = pointer.y * smoothing + rawY * (1 - smoothing);
+            }
+            pointer.detected = true;
+            pointer.speed = Math.hypot(pointer.x - pointer.prevX, pointer.y - pointer.prevY);
+
+            const pipTargetX = (sumX / count);
+            const pipTargetY = (sumY / count);
+            pipCtx.strokeStyle = '#22c55e';
+            pipCtx.lineWidth = 2;
+            pipCtx.beginPath();
+            pipCtx.arc(pipTargetX, pipTargetY, 8, 0, Math.PI * 2);
+            pipCtx.moveTo(pipTargetX - 12, pipTargetY);
+            pipCtx.lineTo(pipTargetX + 12, pipTargetY);
+            pipCtx.moveTo(pipTargetX, pipTargetY - 12);
+            pipCtx.lineTo(pipTargetX, pipTargetY + 12);
+            pipCtx.stroke();
+            
+            trackingIndicator.classList.replace('bg-red-500', 'bg-green-500');
+            trackingText.innerText = "Puntero azul detectado";
+
+            if (pointer.speed > 10 && Math.random() < 0.25) {
+                spawnRipple(pointer.x, pointer.y);
+            }
+        } else {
+            pointer.detected = false;
+            pointer.speed = 0;
+            trackingIndicator.classList.replace('bg-green-500', 'bg-red-500');
+            trackingText.innerText = "Buscando puntero azul...";
+        }
+    }
+
+    // Interacciones Centrales de Paleta y Botones de Canvas
+    function handleLogic() {
+        if (!pointer.detected) {
+            hoverPotIndex = -1;
+            hoverProgress = 0;
+            nextHoverProgress = 0;
+            stopBrushSound();
+            return;
+        }
+
+        // Si el banner de éxito está visible, interceptar el botón "Siguiente"
+        if (!missionActive && successBanner.style.opacity === '1') {
+            const rect = nextMissionBtn.getBoundingClientRect();
+            if (pointer.x >= rect.left - 20 && pointer.x <= rect.right + 20 &&
+                pointer.y >= rect.top - 20 && pointer.y <= rect.bottom + 20) {
+                nextHoverProgress++;
+                if (nextHoverProgress >= HOVER_THRESHOLD) {
+                    nextMissionBtn.click();
+                    nextHoverProgress = 0;
+                }
+            } else {
+                nextHoverProgress = 0;
+            }
+            stopBrushSound();
+            return; 
+        }
+
+        let isHoveringPot = false;
+        for (let i = 0; i < palettePots.length; i++) {
+            const pot = palettePots[i];
+            
+            if (pot.locked) continue;
+
+            const dist = Math.hypot(pointer.x - pot.x, pointer.y - pot.y);
+            
+            if (dist < pot.radius + 15) { 
+                isHoveringPot = true;
+                stopBrushSound();
+                
+                if (hoverPotIndex === i) {
+                    hoverProgress++;
+                    
+                    pot.scaleY = 1 - (hoverProgress / HOVER_THRESHOLD) * 0.25;
+                    pot.scaleX = 1 + (hoverProgress / HOVER_THRESHOLD) * 0.25;
+
+                    if (hoverProgress % 4 === 0 && !pot.isBroom) {
+                        spawnPaletteBubble(pot.x, pot.y, pot.color);
+                    }
+
+                    if (hoverProgress >= HOVER_THRESHOLD) {
+                        selectColor(pot);
+                        hoverProgress = 0; 
+                        pot.scaleX = 0.7; 
+                        pot.scaleY = 1.3;
+                    }
+                } else {
+                    hoverPotIndex = i;
+                    hoverProgress = 0;
+                }
+                break;
+            }
+        }
+
+        palettePots.forEach((pot, index) => {
+            if (index !== hoverPotIndex) {
+                pot.scaleX += (1 - pot.scaleX) * 0.15;
+                pot.scaleY += (1 - pot.scaleY) * 0.15;
+            }
+        });
+
+        if (!isHoveringPot) {
+            hoverPotIndex = -1;
+            hoverProgress = 0;
+            
+            if (currentPaintColor) {
+                startBrushSound();
+                updateBrushSound(pointer.speed);
+                triggerWaterpaintStroke();
+                checkMissionPoints();
+            } else {
+                stopBrushSound();
+            }
+        }
+    }
+
+    function spawnPaletteBubble(x, y, color) {
+        backgroundBubbles.push({
+            x: x + (-10 + Math.random() * 20),
+            y: y - 20,
+            vx: -1 + Math.random() * 2,
+            vy: -1.5 - Math.random() * 2.5,
+            radius: 6 + Math.random() * 8,
+            color: color,
+            alpha: 0.85
+        });
+    }
+
+    function selectColor(pot) {
+        if (pot.isBroom) {
+            clearCanvasFunction();
+            return;
+        }
+
+        if (pot.isClean) {
+            brushComponents = [];
+            currentPaintColor = null;
+            updateHUD("¡Pincel Limpio!");
+            playBubbleSound(150);
+            return;
+        }
+
+        if (!brushComponents.includes(pot.name)) {
+            brushComponents.push(pot.name);
+            
+            if (brushComponents.length === 1) {
+                currentPaintColor = PALETTE_COLORS[brushComponents[0]].hex;
+                updateHUD(`Cargado: ${brushComponents[0]}`);
+                playBubbleSound(PALETTE_COLORS[brushComponents[0]].frequency);
+            } else {
+                const mixKey = [...brushComponents].sort().join(',');
+                let mixedName = "Mezcla";
+                
+                if (brushComponents.length >= 3) {
+                    currentPaintColor = MIXES['Amarillo,Azul,Rojo'].hex; 
+                    mixedName = "Marrón";
+                    updateHUD(`Todos = ${mixedName}`);
+                    playBubbleSound(120);
+                } else if (MIXES[mixKey]) {
+                    currentPaintColor = MIXES[mixKey].hex;
+                    mixedName = MIXES[mixKey].name;
+                    updateHUD(`${brushComponents[0]} + ${brushComponents[1]} = ${mixedName}`);
+                    playBubbleSound(440);
+                }
+
+                // Desbloqueo gamificado
+                const lockedPot = palettePots.find(p => p.name === mixedName && p.locked);
+                if (lockedPot) {
+                    lockedPot.locked = false;
+                    if (!unlockedSecondaryColors.includes(mixedName)) {
+                        unlockedSecondaryColors.push(mixedName);
+                    }
+                    playSparkleSound(600);
+                    spawnExplosion(lockedPot.x, lockedPot.y, lockedPot.color);
+                }
+            }
+        }
+    }
+
+    function triggerWaterpaintStroke() {
+        if (!pointer.detected) return;
+        
+        paintParticles.push({
+            x: pointer.x,
+            y: pointer.y,
+            prevX: pointer.prevX,
+            prevY: pointer.prevY,
+            color: currentPaintColor,
+            radius: (baseBrushSize * 0.7) + Math.random() * 2,
+            maxRadius: (baseBrushSize * 1.5) + Math.random() * 4,
+            alpha: 0.52,
+            spreadSpeed: 0.12 + Math.random() * 0.18
+        });
+
+        if (pointer.speed > 18 && Math.random() < 0.42) {
+            const angle = Math.random() * Math.PI * 2;
+            const dist = 12 + Math.random() * 45;
+            paintParticles.push({
+                x: pointer.x + Math.cos(angle) * dist,
+                y: pointer.y + Math.sin(angle) * dist,
+                prevX: null,
+                prevY: null,
+                color: currentPaintColor,
+                radius: (baseBrushSize * 0.2) + Math.random() * 1.5,
+                maxRadius: (baseBrushSize * 0.7) + Math.random() * 2,
+                alpha: 0.38,
+                spreadSpeed: 0.28
+            });
+        }
+    }
+
+    function updateAndDrawAcuarela() {
+        paintParticles.forEach(p => {
+            if (p.radius < p.maxRadius) {
+                p.radius += p.spreadSpeed;
+                p.alpha -= 0.0015; 
+
+                drawCtx.save();
+                drawCtx.beginPath();
+                if (p.prevX !== null) {
+                    drawCtx.moveTo(p.prevX, p.prevY);
+                    drawCtx.lineTo(p.x, p.y);
+                    drawCtx.strokeStyle = p.color;
+                    drawCtx.lineWidth = p.radius * 2;
+                    drawCtx.lineCap = 'round';
+                    drawCtx.lineJoin = 'round';
+                    drawCtx.globalAlpha = p.alpha;
+                    drawCtx.stroke();
+                } else {
+                    drawCtx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                    drawCtx.fillStyle = p.color;
+                    drawCtx.globalAlpha = p.alpha;
+                    drawCtx.fill();
+                }
+                drawCtx.restore();
+            }
+        });
+
+        if (paintParticles.length > 900) {
+            paintParticles.splice(0, 300);
+        }
+    }
+
+    function updatePhysicsAndParticles() {
+        if (missionActive) {
+            const currentTarget = MISSIONS[currentMissionIndex];
+            const hasAllIngredients = currentTarget.ingredients.every(ing => brushComponents.includes(ing));
+            const colorCorrecto = hasAllIngredients && brushComponents.length === currentTarget.ingredients.length;
+
+            missionSparkles.forEach((sparkle, idx) => {
+                if (sparkle.active) {
+                    sparkle.wanderOffset += 0.02;
+                    const noiseX = Math.cos(sparkle.wanderOffset + idx) * 0.6;
+                    const noiseY = Math.sin(sparkle.wanderOffset * 1.5 + idx) * 0.6;
+                    
+                    sparkle.vx += noiseX;
+                    sparkle.vy += noiseY;
+
+                    if (pointer.detected && !successBanner.style.opacity) {
+                        const distToPointer = Math.hypot(pointer.x - sparkle.x, pointer.y - sparkle.y);
+                        
+                        if (distToPointer < 150) {
+                            const dx = (pointer.x - sparkle.x) / distToPointer;
+                            const dy = (pointer.y - sparkle.y) / distToPointer;
+                            
+                            if (colorCorrecto) {
+                                sparkle.vx += dx * 0.45;
+                                sparkle.vy += dy * 0.45;
+                            } else if (currentPaintColor !== null) {
+                                sparkle.vx -= dx * 0.7;
+                                sparkle.vy -= dy * 0.7;
+                            }
+                        }
+                    }
+
+                    const distToBase = Math.hypot(sparkle.baseX - sparkle.x, sparkle.baseY - sparkle.y);
+                    if (distToBase > 2) {
+                        const dxBase = (sparkle.baseX - sparkle.x) / distToBase;
+                        const dyBase = (sparkle.baseY - sparkle.y) / distToBase;
+                        sparkle.vx += dxBase * 0.08 * (distToBase * 0.02);
+                        sparkle.vy += dyBase * 0.08 * (distToBase * 0.02);
+                    }
+
+                    sparkle.vx *= 0.88;
+                    sparkle.vy *= 0.88;
+
+                    sparkle.x += sparkle.vx;
+                    sparkle.y += sparkle.vy;
+                }
+            });
+        }
+
+        sparkles.forEach(s => {
+            s.x += s.vx;
+            s.y += s.vy;
+            s.alpha -= s.decay;
+        });
+        sparkles = sparkles.filter(s => s.alpha > 0);
+
+        // CORRECCIÓN: El array 'activeConfetti' ahora está correctamente inicializado al principio, evitando ReferenceError.
+        activeConfetti.forEach(c => {
+            c.y += c.speedY;
+            c.x += c.speedX;
+            c.rotation += c.rotationSpeed;
+        });
+        activeConfetti = activeConfetti.filter(c => c.y < height);
+
+        ripples.forEach(r => {
+            r.radius += r.speed;
+            r.alpha -= 0.015;
+        });
+        ripples = ripples.filter(r => r.alpha > 0);
+
+        backgroundBubbles.forEach(b => {
+            b.x += b.vx;
+            b.y += b.vy;
+            b.alpha -= 0.005;
+
+            if (pointer.detected) {
+                const dist = Math.hypot(pointer.x - b.x, pointer.y - b.y);
+                if (dist < b.radius + 12) {
+                    b.alpha = 0; 
+                    playBubbleSound(400 + b.radius * 25);
+                    spawnExplosion(b.x, b.y, b.color);
+                }
+            }
+        });
+        backgroundBubbles = backgroundBubbles.filter(b => b.alpha > 0);
+    }
+
+    function checkMissionPoints() {
+        if (!missionActive) return;
+
+        const currentTarget = MISSIONS[currentMissionIndex];
+        const hasAllIngredients = currentTarget.ingredients.every(ing => brushComponents.includes(ing));
+        const colorCorrecto = hasAllIngredients && brushComponents.length === currentTarget.ingredients.length;
+
+        if (!colorCorrecto) return;
+
+        missionSparkles.forEach(sparkle => {
+            if (sparkle.active) {
+                const distance = Math.hypot(pointer.x - sparkle.x, pointer.y - sparkle.y);
+                if (distance < (baseBrushSize * 1.5 + 16)) { 
+                    sparkle.active = false;
+                    playSparkleSound(sparkle.note);
+                    spawnExplosion(sparkle.x, sparkle.y, currentTarget.hex);
+                    updatePurityHUD();
+                    checkMissionSuccess();
+                }
+            }
+        });
+    }
+
+    function updatePurityHUD() {
+        const total = missionSparkles.length;
+        const cleared = missionSparkles.filter(s => !s.active).length;
+        const percentage = Math.round((cleared / total) * 100);
+        
+        purityPercentage.innerText = `${percentage}%`;
+        purityBar.style.width = `${percentage}%`;
+    }
+
+    function checkMissionSuccess() {
+        const allCleared = missionSparkles.every(s => !s.active);
+        if (allCleared) {
+            triggerSuccessState();
+        }
+    }
+
+    function triggerSuccessState() {
+        missionActive = false;
+        stopBrushSound();
+        
+        if (audioCtx) {
+            const now = audioCtx.currentTime;
+            const melodies = [523.25, 659.25, 783.99, 1046.50];
+            melodies.forEach((freq, idx) => {
+                setTimeout(() => playSparkleSound(freq), idx * 140);
+            });
+        }
+
+        spawnConfetti();
+
+        successMessage.innerText = `¡Espectacular! Lograste mezclar el color y purificar la figura espacial.`;
+        successBanner.classList.remove('pointer-events-none');
+        successBanner.style.opacity = '1';
+        successBanner.style.transform = 'translate(-50%, -50%) scale(1)';
+    }
+
+    function spawnExplosion(x, y, color) {
+        for (let i = 0; i < 20; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 2 + Math.random() * 5;
+            sparkles.push({
+                x: x,
+                y: y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                color: color,
+                alpha: 1,
+                size: 3 + Math.random() * 3,
+                decay: 0.02 + Math.random() * 0.02
+            });
+        }
+    }
+
+    function spawnConfetti() {
+        activeConfetti = [];
+        const colors = ['#f59e0b', '#10b981', '#3b82f6', '#ec4899', '#8b5cf6', '#ef4444'];
+        
+        for (let i = 0; i < 150; i++) {
+            activeConfetti.push({
+                x: Math.random() * width,
+                y: -20 - (Math.random() * 250),
+                size: 8 + Math.random() * 8,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                speedX: -2 + Math.random() * 4,
+                speedY: 3 + Math.random() * 5,
+                rotation: Math.random() * 360,
+                rotationSpeed: -4 + Math.random() * 8
+            });
+        }
+    }
+
+    nextMissionBtn.addEventListener('click', () => {
+        brushComponents = [];
+        currentPaintColor = null;
+        updateHUD("¡Pincel Limpio!");
+
+        currentMissionIndex++;
+        loadMission(currentMissionIndex);
+    });
+
+    function updateHUD(text) {
+        colorDisplay.style.backgroundColor = currentPaintColor || 'transparent';
+        equationDisplay.innerText = text;
+        
+        equationDisplay.style.transform = 'scale(1.08)';
+        setTimeout(() => equationDisplay.style.transform = 'scale(1)', 150);
+    }
+
+    // Dibujar siluetas
+    function drawStencil(ctx, centerX, centerY, scale, type) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(75, 85, 99, 0.15)';
+        ctx.lineWidth = 5;
+        ctx.setLineDash([8, 8]);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        ctx.translate(centerX, centerY);
+        ctx.scale(scale, scale);
+
+        ctx.beginPath();
+        if (type === 'leaf') {
+            ctx.moveTo(0, -60);
+            ctx.bezierCurveTo(45, -60, 45, 30, 0, 60);
+            ctx.bezierCurveTo(-45, 30, -45, -60, 0, -60);
+            ctx.moveTo(0, -60);
+            ctx.quadraticCurveTo(0, 10, 0, 75);
+        } else if (type === 'orange') {
+            ctx.arc(0, 10, 48, 0, Math.PI * 2);
+            ctx.moveTo(0, -38);
+            ctx.quadraticCurveTo(0, -55, 10, -58);
+            ctx.bezierCurveTo(25, -70, 30, -40, 10, -58);
+        } else if (type === 'grapes') {
+            ctx.arc(-20, -25, 20, 0, Math.PI * 2);
+            ctx.arc(20, -25, 20, 0, Math.PI * 2);
+            ctx.arc(0, -10, 20, 0, Math.PI * 2);
+            ctx.arc(-15, 10, 20, 0, Math.PI * 2);
+            ctx.arc(15, 10, 20, 0, Math.PI * 2);
+            ctx.arc(0, 30, 20, 0, Math.PI * 2);
+            ctx.moveTo(0, -40);
+            ctx.quadraticCurveTo(-10, -55, -5, -65);
+        } else if (type === 'bear') {
+            ctx.arc(0, 10, 40, 0, Math.PI * 2);
+            ctx.arc(-30, -25, 15, 0, Math.PI * 2);
+            ctx.arc(30, -25, 15, 0, Math.PI * 2);
+            ctx.arc(0, 22, 14, 0, Math.PI * 2);
+        } else if (type === 'flower') {
+            ctx.arc(0, 0, 10, 0, Math.PI * 2);
+            for (let i = 0; i < 5; i++) {
+                ctx.save();
+                ctx.rotate((i * Math.PI * 2) / 5);
+                ctx.translate(0, -22);
+                ctx.arc(0, 0, 12, 0, Math.PI * 2);
+                ctx.restore();
+            }
+        } else if (type === 'fish') {
+            ctx.ellipse(0, 0, 35, 20, 0, 0, Math.PI * 2);
+            ctx.moveTo(35, 0);
+            ctx.lineTo(55, -15);
+            ctx.lineTo(55, 15);
+            ctx.lineTo(35, 0);
+            ctx.moveTo(-10, -18);
+            ctx.quadraticCurveTo(0, -35, 15, -15);
+            ctx.moveTo(-10, 18);
+            ctx.quadraticCurveTo(0, 35, 15, 15);
+            ctx.moveTo(-20, -5);
+            ctx.arc(-20, -5, 2, 0, Math.PI * 2);
+        }
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    function renderUI() {
+        uiCtx.clearRect(0, 0, width, height);
+
+        const centerX = width / 2;
+        const centerY = height / 2 - (height < 650 ? 20 : 40);
+        const minDimension = Math.min(width, height);
+        const scaleVal = Math.min(minDimension * 0.0035, 1.8);
+
+        ripples.forEach(r => {
+            uiCtx.save();
+            uiCtx.beginPath();
+            uiCtx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+            uiCtx.strokeStyle = `rgba(186, 230, 253, ${r.alpha})`;
+            uiCtx.lineWidth = 3;
+            uiCtx.stroke();
+            uiCtx.restore();
+        });
+
+        if (missionActive) {
+            const currentMission = MISSIONS[currentMissionIndex];
+            drawStencil(uiCtx, centerX, centerY, scaleVal, currentMission.type);
+
+            missionSparkles.forEach(sparkle => {
+                if (sparkle.active) {
+                    sparkle.pulse += 0.07;
+                    const scaleFactor = 1 + Math.sin(sparkle.pulse) * 0.2;
+                    
+                    uiCtx.save();
+                    uiCtx.shadowBlur = 18;
+                    uiCtx.shadowColor = currentMission.hex;
+                    
+                    uiCtx.fillStyle = '#ffffff';
+                    uiCtx.beginPath();
+                    const r = 13 * scaleFactor;
+                    for (let i = 0; i < 4; i++) {
+                        const angle = (i * Math.PI) / 2;
+                        uiCtx.lineTo(sparkle.x + Math.cos(angle) * r, sparkle.y + Math.sin(angle) * r);
+                        uiCtx.lineTo(sparkle.x + Math.cos(angle + Math.PI/4) * (r * 0.35), sparkle.y + Math.sin(angle + Math.PI/4) * (r * 0.35));
+                    }
+                    uiCtx.closePath();
+                    uiCtx.fill();
+                    
+                    uiCtx.beginPath();
+                    uiCtx.arc(sparkle.x, sparkle.y, 4, 0, Math.PI * 2);
+                    uiCtx.fillStyle = currentMission.hex;
+                    uiCtx.fill();
+                    uiCtx.restore();
+                }
+            });
+        }
+
+        sparkles.forEach(s => {
+            uiCtx.save();
+            uiCtx.globalAlpha = s.alpha;
+            uiCtx.fillStyle = s.color;
+            uiCtx.beginPath();
+            uiCtx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+            uiCtx.fill();
+            uiCtx.restore();
+        });
+
+        backgroundBubbles.forEach(b => {
+            uiCtx.save();
+            uiCtx.globalAlpha = b.alpha;
+            uiCtx.beginPath();
+            uiCtx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+            uiCtx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            uiCtx.fill();
+            uiCtx.strokeStyle = b.color;
+            uiCtx.lineWidth = 2;
+            uiCtx.stroke();
+            
+            uiCtx.beginPath();
+            uiCtx.arc(b.x - b.radius * 0.3, b.y - b.radius * 0.3, b.radius * 0.2, 0, Math.PI * 2);
+            uiCtx.fillStyle = '#ffffff';
+            uiCtx.fill();
+            uiCtx.restore();
+        });
+
+        activeConfetti.forEach(c => {
+            uiCtx.save();
+            uiCtx.translate(c.x, c.y);
+            uiCtx.rotate((c.rotation * Math.PI) / 180);
+            uiCtx.fillStyle = c.color;
+            uiCtx.fillRect(-c.size / 2, -c.size / 2, c.size, c.size);
+            uiCtx.restore();
+        });
+
+        palettePots.forEach((pot, index) => {
+            uiCtx.save();
+            const waveY = Math.sin(Date.now() * 0.003 + index) * 3;
+            const potY = pot.y + waveY;
+
+            // Sombra
+            uiCtx.beginPath();
+            uiCtx.ellipse(pot.x, potY + pot.radius * 0.8, pot.radius * pot.scaleX, pot.radius * 0.2 * pot.scaleY, 0, 0, Math.PI * 2);
+            uiCtx.fillStyle = 'rgba(0,0,0,0.06)';
+            uiCtx.fill();
+
+            // Transformaciones del Bote
+            uiCtx.translate(pot.x, potY);
+            uiCtx.scale(pot.scaleX, pot.scaleY);
+
+            uiCtx.beginPath();
+            uiCtx.arc(0, 0, pot.radius, 0, Math.PI * 2);
+            
+            uiCtx.fillStyle = pot.locked ? '#e5e7eb' : pot.color;
+            uiCtx.fill();
+            uiCtx.lineWidth = 3;
+            uiCtx.strokeStyle = pot.locked ? '#9ca3af' : 'white';
+            uiCtx.stroke();
+
+            // Renderizado Específico
+            if (pot.locked) {
+                uiCtx.fillStyle = '#9ca3af';
+                uiCtx.font = `bold ${pot.radius}px sans-serif`;
+                uiCtx.textAlign = 'center';
+                uiCtx.textBaseline = 'middle';
+                uiCtx.fillText('?', 0, 0);
+            } else if (pot.isBroom) {
+                uiCtx.font = `${pot.radius * 1.1}px sans-serif`;
+                uiCtx.textAlign = 'center';
+                uiCtx.textBaseline = 'middle';
+                uiCtx.fillText('🧹', 0, 2);
+            }
+
+            uiCtx.restore();
+
+            // Etiqueta de texto debajo del bote
+            uiCtx.fillStyle = pot.isBroom ? '#ef4444' : '#6b7280';
+            uiCtx.font = width < 500 ? 'bold 9px sans-serif' : 'bold 12px sans-serif';
+            uiCtx.textAlign = 'center';
+            let labelText = pot.locked ? '???' : pot.name;
+            uiCtx.fillText(labelText, pot.x, potY + pot.radius + (width < 500 ? 12 : 18));
+
+            // Etiqueta destacada para el bote de agua
+            if (pot.isClean) {
+                const text = "Lava el pincel";
+                uiCtx.fillStyle = '#3B82F6';
+                uiCtx.font = width < 500 ? 'bold 8px sans-serif' : 'bold 10px sans-serif';
+                const textWidth = uiCtx.measureText(text).width;
+                const pillWidth = textWidth + 12;
+                const pillHeight = 18;
+                const pillY = potY - pot.radius - 28;
+                
+                uiCtx.beginPath();
+                uiCtx.roundRect(pot.x - pillWidth/2, pillY, pillWidth, pillHeight, 9);
+                uiCtx.fillStyle = '#eff6ff';
+                uiCtx.fill();
+                uiCtx.strokeStyle = '#bae6fd';
+                uiCtx.lineWidth = 1;
+                uiCtx.stroke();
+                
+                uiCtx.fillStyle = '#0284c7';
+                uiCtx.textBaseline = 'middle';
+                uiCtx.fillText(text, pot.x, pillY + pillHeight/2 + 1);
+            }
+
+            // Anillo indicador de carga interactivo
+            if (index === hoverPotIndex && hoverProgress > 0 && !pot.locked) {
+                const angle = (hoverProgress / HOVER_THRESHOLD) * Math.PI * 2;
+                uiCtx.save();
+                uiCtx.beginPath();
+                uiCtx.arc(pot.x, potY, pot.radius + 8, -Math.PI/2, -Math.PI/2 + angle);
+                uiCtx.strokeStyle = pot.isBroom ? '#ef4444' : '#3B82F6';
+                uiCtx.lineWidth = 4;
+                uiCtx.stroke();
+                uiCtx.restore();
+            }
+        });
+
+        // Dibujar Cursor y Progreso del Botón 'Siguiente'
+        if (pointer.detected) {
+            uiCtx.save();
+
+            // Dibujar anillo verde de activación para "Siguiente Desafío"
+            if (!missionActive && successBanner.style.opacity === '1' && nextHoverProgress > 0) {
+                const angle = (nextHoverProgress / HOVER_THRESHOLD) * Math.PI * 2;
+                uiCtx.beginPath();
+                uiCtx.arc(pointer.x, pointer.y, 22, -Math.PI/2, -Math.PI/2 + angle);
+                uiCtx.strokeStyle = '#10B981';
+                uiCtx.lineWidth = 5;
+                uiCtx.stroke();
+            }
+
+            uiCtx.beginPath();
+            uiCtx.arc(pointer.x, pointer.y, 4 + baseBrushSize * 0.3, 0, Math.PI * 2);
+            
+            if (currentPaintColor) {
+                uiCtx.fillStyle = currentPaintColor;
+                uiCtx.fill();
+                uiCtx.strokeStyle = 'white';
+                uiCtx.lineWidth = 2.5;
+                uiCtx.stroke();
+                
+                uiCtx.beginPath();
+                uiCtx.arc(pointer.x, pointer.y, baseBrushSize + 4, 0, Math.PI * 2);
+                uiCtx.strokeStyle = 'rgba(59, 130, 246, 0.35)';
+                uiCtx.lineWidth = 2;
+                uiCtx.stroke();
+            } else {
+                uiCtx.strokeStyle = '#3B82F6';
+                uiCtx.lineWidth = 3;
+                uiCtx.stroke();
+            }
+            uiCtx.restore();
+        }
+    }
+
+</script>
+</body>
+</html>
